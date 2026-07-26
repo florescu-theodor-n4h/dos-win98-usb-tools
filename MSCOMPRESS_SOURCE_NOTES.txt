@@ -1,0 +1,69 @@
+KWAJ / SZDD SOURCE ALIGNMENT NOTES
+==================================
+
+The compressor was aligned to the supplied kwajd.c reference decoder rather
+than to guesses based on filename suffixes.
+
+KWAJ fixed header
+-----------------
+
+Offset  Size  Meaning
+0x00    8     KWAJ signature: 4B 57 41 4A 88 F0 27 D1
+0x08    2     little-endian compression method
+0x0A    2     little-endian absolute data offset
+0x0C    2     little-endian optional-field flags
+0x0E    ...   optional fields, in flag order
+
+Methods
+-------
+
+0  stored
+1  stored, each byte XOR FF
+2  QBasic-style 4 KiB LZSS
+3  LZ plus five canonical Huffman tables
+4  MSZIP blocks
+
+Method 3
+--------
+
+The stream starts with six four-bit table-type values. Only the first five are
+used; the sixth exists for byte alignment. The five tables are MATCHLEN1,
+MATCHLEN2, LITLEN, OFFSET, and LITERAL.
+
+A nonzero match-length symbol encodes length symbol+2. Offset uses a Huffman
+upper six bits followed by six raw lower bits; encoded offset zero means a
+4,096-byte ring distance. A zero match-length symbol begins a literal run of
+LITLEN symbol+1 bytes. A run of exactly 32 selects MATCHLEN1 next; a shorter
+run selects MATCHLEN2 next.
+
+There is no formal end symbol. The reference decoder injects zero bits after
+physical EOF but returns before output whenever a read consumed an injected
+bit. The encoder therefore chooses real byte-alignment padding that cannot
+complete another output-producing token. If dynamic tables cannot provide such
+a suffix, it rebuilds with fixed tables. The tests also decode every forced LZH
+case without trusting the optional decompressed length.
+
+Method 4
+--------
+
+Each MSZIP block is a little-endian uint16 length followed by CK and a raw
+DEFLATE stream. Blocks share the prior 32 KiB history. A zero block length ends
+the stream; an immediate zero length is a valid empty stream.
+
+Optional fields
+---------------
+
+The six known flags are emitted in reference order. Filename and extension are
+independent NUL-terminated fields. The absolute data offset is authoritative,
+including when opaque gap bytes are inserted after parsed optional metadata.
+
+SZDD
+----
+
+Normal SZDD uses the SZDD 88 F0 27 33 signature, mode byte 41, the missing
+extension byte, a little-endian uint32 output length, and an LZSS stream with
+ring start 4096-16.
+
+QBasic SZDD uses the SZ 88 F0 27 33 D1 signature, a little-endian uint32 output
+length, and an LZSS stream with ring start 4096-18. KWAJ method 2 uses this
+QBasic-style LZSS convention.

@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+doswizard-bom-*.json
+doswizard-bom-*.csv
+doswizard-bom-*.txt
+merged/
+merged.backup-*/
+usb-backup-*/
+hailmary-failures-*/

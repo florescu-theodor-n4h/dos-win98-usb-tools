@@ -1,0 +1,151 @@
+MSCOMPRESS.PY 1.2 — VALIDATION REPORT
+=====================================
+Date: 2026-07-26
+Runtime: Python 3, standard library only
+Primary compressor: mscompress.py 1.2
+Primary decoder: msexpand.py 2.2
+Reference reviewed: uploaded kwajd.c and current libmspack kwajd.c behavior
+
+SCOPE
+-----
+
+The compressor implements KWAJ methods 0 through 4, normal SZDD, QBasic SZDD,
+and an automatic smallest-payload mode. The default "dos622" mode writes a
+KWAJ method-3 container with flags 0x0001 and data offset 0x0012.
+
+DETERMINISTIC REGRESSION
+------------------------
+
+PASS  Python bytecode compilation for compressor, decoder, and test programs.
+PASS  19 compressor regressions.
+PASS  17 decoder regressions.
+
+The regression corpus covers:
+
+- all KWAJ methods and both SZDD signatures
+- empty, one-byte, random, repetitive, and 4 KiB-boundary inputs
+- KWAJ method-3 dynamic and fixed Huffman tables
+- method-3 physical-EOF termination and the 1,643-byte padding corpus
+- Huffman code lengths reaching 16 bits
+- the full 4,096-byte LZ distance
+- MSZIP empty streams, short blocks, frame boundaries, and shared history
+- all known KWAJ optional fields and independent empty name/extension fields
+- exact DOS 8.3 name recovery and inferred compressed extensions
+- no-clobber behavior, forced regular-file replacement, and symlink refusal
+
+FORCED VALID-STREAM FUZZ
+------------------------
+
+PASS  5,000 deterministic forced round trips.
+
+Exactly 625 cases were forced through each selection:
+
+    kwaj-store
+    kwaj-xor
+    kwaj-szdd
+    kwaj-lzh
+    kwaj-mszip
+    szdd
+    szdd-qbasic
+    auto
+
+Every generated stream decoded byte-for-byte with msexpand.py. Except for the
+legacy decoder's documented empty-MSZIP limitation, streams were also decoded
+with the older independent Python implementation as a second oracle.
+
+PASS  2,000 additional forced KWAJ LZH cases.
+
+Each LZH stream was decoded both normally and with the optional declared length
+ignored. This specifically verifies that real byte-alignment padding cannot be
+mistaken for another output-producing token by a physical-EOF decoder.
+
+API TORTURE
+-----------
+
+PASS  10,000 deterministic hostile API calls.
+
+The corpus mixed valid and invalid methods, compression levels outside 0..9,
+malformed name/extension bytes, invalid missing-character values, empty data,
+and random short inputs. Accepted calls round-tripped; rejected calls produced
+controlled CompressError exceptions rather than uncontrolled exceptions.
+
+OPTIONAL HEADER MATRIX
+----------------------
+
+PASS  All 64 combinations of the six known KWAJ flag bits.
+
+Every combination was encoded with a nonempty header gap, parsed back, checked
+for the exact flags, and decompressed byte-for-byte.
+
+INPUT TORTURE
+-------------
+
+PASS  Every method across these boundary sizes:
+
+    0, 1, 2, 3, 7, 8, 15, 16, 17, 18, 31, 32, 33,
+    63, 64, 65, 255, 256, 257, 4095, 4096, 4097,
+    32767, 32768, 32769, 65535, 65536, 65537 bytes
+
+The smaller boundaries used seven content families: deterministic random,
+spaces, zeroes, repeating four-byte data, all byte values, repeated random
+seeds, and arithmetic byte patterns.
+
+PASS  Large-input jobs at 1 MiB, 256 KiB, and 128 KiB, including MSZIP frame
+      crossings, LZ ring wraparound, repetitive input, and random input.
+
+MALFORMED-INPUT FUZZ
+--------------------
+
+PASS  50,000 deterministic mutations of valid generated streams.
+
+Mutations included truncation, bit flips, insertion, zeroing spans, appended
+junk, and complete replacement with random bytes. The decoder either rejected
+the candidate with a controlled ExpandError or completed within its output
+limit; no uncontrolled exception or hang escaped the harness.
+
+SMOKE AND FILE-LEVEL TESTS
+--------------------------
+
+PASS  CLI compression for every method and automatic mode.
+PASS  Output symlink refusal and no-clobber behavior.
+PASS  Actual one-argument file round trip:
+
+          CONFIG.SYS -> CONFIG.SY_ -> CONFIG.SYS
+
+      The generated header began:
+
+          4B 57 41 4A 88 F0 27 D1 03 00 12 00 01 00 20 00 00 00
+
+PASS  Embedded independent name fields after archive renaming:
+
+          COMMAND.COM -> RANDOM.KW_ -> COMMAND.COM
+
+      Parsed flags 0x0019, filename COMMAND, extension COM.
+
+DECOMPRESSOR REVIEW
+-------------------
+
+The existing msexpand.py was not altered for compressor convenience. It was
+changed only for source-confirmed format errors:
+
+1. KWAJ optional metadata is parsed sequentially, but the declared data offset
+   remains authoritative for the compressed stream. Metadata/data overlap is
+   reported, and an overlapping length field is informational rather than
+   trusted as a decompression limit.
+
+2. KWAJ method 3 follows the reference guarded physical-EOF behavior at every
+   bit-reading stage, treats the sixth type nibble as alignment-only, and
+   accepts Huffman lengths through 16 bits.
+
+All 17 decoder regressions passed after these changes. No further decoder
+changes were made to accommodate the compressor.
+
+LIMITATION AND ACCURACY STATEMENT
+---------------------------------
+
+The produced containers and bitstreams follow the documented decoder format
+and pass the validation above. They are not promised to be byte-identical to
+Microsoft COMPRESS.EXE because Microsoft's original match-selection and
+Huffman heuristics are proprietary and the current libmspack KWAJ compressor
+entry point remains unimplemented. Compatibility is therefore validated by
+format behavior and decoded bytes, not by compressed-byte identity.

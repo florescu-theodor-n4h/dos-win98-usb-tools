@@ -1,0 +1,7 @@
+# Cursor project rules
+
+Follow AGENTS.md. Do not introduce OS images, keys, secrets, or proprietary
+payloads. Preserve removable-media safety checks and atomic staging. Use
+standard-library tests and run `python3 -m unittest discover -s tests -v`.
+Keep msexpand.py and msexpand-1.py byte-identical.
+
